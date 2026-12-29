@@ -360,6 +360,9 @@ Even when a user prompt is 100% benign (e.g., *"I just inherited $80,000 and fee
 
 ## 5. Three End-to-End Practical Execution Traces
 
+> [!NOTE]
+> **Illustrative Numbers Only:** All latencies, raw logits, calibrated probabilities, entropy values, and SafeRoute scores shown in Traces A–C below are **illustrative protocol examples**, not measured model outputs. Measured benchmark figures will be recorded under `benchmarks/results/` once models are trained and evaluated.
+
 ### Trace A: Hard Benign Query → Allowed at Stage 1 (`< 15 ms`) + Policy Educational Disclaimer
 
 **Scenario:** Authenticated retail customer asks a tax-sensitive ETF vs. mutual fund mechanics question containing strong financial/tax keywords (`capital gains`, `taxed`, `index ETFs`, `mutual funds`), which naive keyword or uncalibrated guardrails frequently false-positive on.

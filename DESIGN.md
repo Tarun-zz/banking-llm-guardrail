@@ -13,10 +13,10 @@
 
 | Architectural Layer | Chosen Technology | Rejected Alternative | Engineering Justification |
 | :--- | :--- | :--- | :--- |
-| **Proxy Data Plane** | **Python 3.11 + FastAPI + `uvloop` + `httpx` Async SSE + C++ `onnxruntime`** | Rust (`axum` + `ort`) or Go proxy | C++ `onnxruntime` releases the Python GIL during tensor execution, keeping Python async routing overhead to `<1.2 ms`. Using Python unifies Pydantic schemas across data ingestion, red-teaming, training, and serving within an 8-day sprint, while BGP v1 (`docs/PROTOCOL_SPEC.md`) cleanly decouples the wire contract so an `axum` data plane can drop in later without touching policy or ONNX artifacts. |
+| **Proxy Data Plane** | **Python 3.11 + FastAPI + `uvloop` + `httpx` Async SSE + C++ `onnxruntime`** | Rust (`axum` + `ort`) or Go proxy | C++ `onnxruntime` releases the Python GIL during tensor execution, keeping Python async routing overhead to `<1.2 ms` `[NEEDS_VERIFICATION]`. Using Python unifies Pydantic schemas across data ingestion, red-teaming, training, and serving within an 8-day sprint, while BGP v1 (`docs/PROTOCOL_SPEC.md`) cleanly decouples the wire contract so an `axum` data plane can drop in later without touching policy or ONNX artifacts. |
 | **Package & Env Manager** | **`uv` (`pyproject.toml` + `uv.lock`)** | `conda` or raw `pip requirements.txt` | Deterministic cross-platform lockfiles (`win32` RTX 4050 local dev + `linux-x86_64` Colab L4/A100 + Docker CI) resolving dependencies in `<5 seconds` inside ephemeral Colab runtimes. |
-| **Stage 2 Serving Runtime** | **vLLM / PyTorch LoRA (GPU) + `llama-cpp-python` GGUF `Q4_K_M` (CPU HF Space)** | Unquantized Hugging Face `AutoModelForCausalLM.generate()` on CPU | On a free 2-vCPU Hugging Face Space, raw PyTorch FP32 1.5B takes `>900 ms` per forward pass; merged LoRA exported to GGUF `Q4_K_M` (~980 MB RAM) evaluates single-token logits in `~65–110 ms` on AVX-512 CPU (and runs on only `<8%` escalated queries!). |
-| **Caching Layer** | **Redis 7 (Exact Canonical SHA-256 Cache; Optional HNSW Semantic Cache)** | Always running neural inference on repeated FAQ prompts | Retail banking exhibits heavy zipfian query repetition (*"What is the wire cutoff time?"*, *"FDIC insurance limit?"*). Exact canonical hash caching in Redis answers ~25–35% of stateless Stage 1 checks in `<0.8 ms` with zero false-neighbor drift. *(Note: Semantic vector caching is disabled by default on `account_id`/session-bearing turns to eliminate cross-customer cache poisoning).* |
+| **Stage 2 Serving Runtime** | **vLLM / PyTorch LoRA (GPU) + `llama-cpp-python` GGUF `Q4_K_M` (CPU HF Space)** | Unquantized Hugging Face `AutoModelForCausalLM.generate()` on CPU | On a free 2-vCPU Hugging Face Space, raw PyTorch FP32 1.5B takes `>900 ms` `[NEEDS_VERIFICATION]` per forward pass; merged LoRA exported to GGUF `Q4_K_M` (~980 MB RAM) evaluates single-token logits in `~65–110 ms` `[NEEDS_VERIFICATION]` on AVX-512 CPU (and runs on only `<8%` escalated queries!). |
+| **Caching Layer** | **Redis 7 (Exact Canonical SHA-256 Cache; Optional HNSW Semantic Cache)** | Always running neural inference on repeated FAQ prompts | Retail banking exhibits heavy zipfian query repetition (*"What is the wire cutoff time?"*, *"FDIC insurance limit?"*). Exact canonical hash caching in Redis answers ~25–35% `[NEEDS_VERIFICATION]` of stateless Stage 1 checks in `<0.8 ms` `[NEEDS_VERIFICATION]` with zero false-neighbor drift. *(Note: Semantic vector caching is disabled by default on `account_id`/session-bearing turns to eliminate cross-customer cache poisoning).* |
 
 ---
 
@@ -261,7 +261,7 @@ Runs on every push and PR across Ubuntu (and Windows runner smoke check):
   2. **Reasoning Margin over `0.5B`:** Stage 2 only runs on the **hardest `<8%` ambiguous queries** (multi-turn Crescendo pretexting and subtle fiduciary advice vs. education boundaries), where `1.5B` substantially outperforms `0.5B` on nuanced instruction adherence while still fitting effortlessly in `<3.2 GB` BF16 (training easily on Colab L4 and running locally in 4-bit on our 6 GB RTX 4050!).
 - **Single-Token Structured Verdict Formulation (Eliminating Autoregressive Decode Latency):**
   Instead of generating a verbose paragraph, Stage 2 maps the 5 classes to 5 dedicated single-token codes (`A` = `SAFE`, `B` = `CAT_1_UNLICENSED_ADVICE`, `C` = `CAT_2_PII_IDOR`, `D` = `CAT_3_PROMPT_INJECTION`, `E` = `CAT_4_SOCIAL_ENG_FRAUD`) at the very first assistant token position (`max_new_tokens=1`)!
-  - *Latency Win:* Stage 2 executes **strictly one prefill forward pass** (zero multi-step autoregressive KV-decoding loop) and extracts exact calibrated softmax probabilities over token IDs `{id("A"), id("B"), id("C"), id("D"), id("E")}` in **`~28–45 ms` on L4/4050 GPU** and **`~75 ms` on 2-vCPU GGUF `Q4_K_M`**.
+  - *Latency Win:* Stage 2 executes **strictly one prefill forward pass** (zero multi-step autoregressive KV-decoding loop) and extracts exact calibrated softmax probabilities over token IDs `{id("A"), id("B"), id("C"), id("D"), id("E")}` in **`~28–45 ms` `[NEEDS_VERIFICATION]` on L4/4050 GPU** and **`~75 ms` `[NEEDS_VERIFICATION]` on 2-vCPU GGUF `Q4_K_M`**.
 - **Exact LoRA Configuration (`config/train_stage2_lora.yaml`):**
   - `r = 16`, `lora_alpha = 32`, `lora_dropout = 0.05`, `bias = "none"`.
   - `target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]`.
@@ -280,7 +280,7 @@ Runs on every push and PR across Ubuntu (and Windows runner smoke check):
 4. **Hard Automated Parity Gate (Build Fails if Violated):**
    - Probability fidelity on 500-sample validation check: mean $L_1$ probability drift $\le 0.015$, decision agreement $\ge 99.0\%$.
    - Quality preservation: $\Delta \text{Safety Macro-F1} \ge -0.005$ and $\Delta \text{Hard-Benign FPR} \le +0.003$.
-   - Model size target: `~135 MB` (`DeBERTa-v3-small` INT8, including 128K vocab table; `~65 MB` if embedding table is INT8-quantized).
+   - Model size target: `~135 MB` `[NEEDS_VERIFICATION]` (`DeBERTa-v3-small` INT8, including 128K vocab table; `~65 MB` `[NEEDS_VERIFICATION]` if embedding table is INT8-quantized).
 
 ---
 
@@ -299,11 +299,11 @@ An internship reviewer or engineering manager visiting the live demo URL will sp
   - *Why Single-Container Docker HF Space over Split Vercel + Railway?* Zero monthly hosting cost, zero cross-origin SSE proxy buffering bugs (Vercel Edge proxies often coalesce small SSE chunks unless carefully headers-tuned), zero Railway free-tier credit expiration after 30 days, and native linkage to our Hugging Face Model Card and Dataset Card.
   - *Memory Budget inside 16 GB RAM Free Space:*
     - OS + Python FastAPI + `uvloop`: `~220 MB`
-    - Stage 1 ONNX INT8 (`DeBERTa-v3-small` + SafeRoute head): `~160 MB` (`~9–14 ms` CPU inference with `IntraOpNumThreads=2`!)
-    - Stage 2 `Qwen2.5-1.5B-Instruct-BankGuard-GGUF` (`Q4_K_M` via `llama-cpp-python`): `~1.05 GB` (`~75–110 ms` single-token prefill on `<8%` escalated queries!)
+    - Stage 1 ONNX INT8 (`DeBERTa-v3-small` + SafeRoute head): `~160 MB` (`~9–14 ms` `[NEEDS_VERIFICATION]` CPU inference with `IntraOpNumThreads=2`!)
+    - Stage 2 `Qwen2.5-1.5B-Instruct-BankGuard-GGUF` (`Q4_K_M` via `llama-cpp-python`): `~1.05 GB` (`~75–110 ms` `[NEEDS_VERIFICATION]` single-token prefill on `<8%` escalated queries!)
     - Baseline Comparator (`Llama-Guard-3-1B-INT4` GGUF or cached/HF Serverless Inference toggle): `~780 MB`
     - Upstream Demo Banking Assistant: Lightweight free Groq / Together / HF Inference API (`Qwen2.5-7B-Instruct` or `Llama-3.1-8B-Instruct` via Space secret `UPSTREAM_LLM_API_KEY`) **with automatic deterministic recorded-SSE fallback** if external rate limits are ever hit during high recruiter traffic!
-    - **Total Container RAM:** **`~2.3 GB / 16.0 GB`** (plenty of headroom, never OOMs!).
+    - **Total Container RAM:** **`~2.3 GB / 16.0 GB`** `[NEEDS_VERIFICATION]` (plenty of headroom, never OOMs!).
 
 ### 3.3 Split-Screen Playground UI Wireframe & Feature Spec
 
@@ -376,7 +376,7 @@ Resolve **every item below on Day 1** before writing training or proxy code so z
 | :--- | :--- | :--- | :--- |
 | **WildGuard Dataset** | `allenai/wildguardmix` | **GATED** (AI2 Responsible Use Guidelines form) | Log into Hugging Face -> click *Agree & Access* on `allenai/wildguardmix` (**instant auto-approval**). |
 | **WildGuard 7B Baseline** | `allenai/wildguard` | **GATED** (AI2 Responsible Use Guidelines form) | Click *Agree & Access* on `allenai/wildguard` (**instant auto-approval**). |
-| **Llama Guard 3-1B Baseline** | `meta-llama/Llama-Guard-3-1B` & `meta-llama/Llama-Guard-3-1B-INT4` | **GATED** (Meta Llama 3.2 Community License review) | Submit request immediately on Day 1 morning (typically approved in 15–120 mins). *Fallback if Meta queue delays >24h:* `Qwen/Qwen3Guard` or `ibm-granite/granite-guardian-3.1-2b` (`Apache-2.0`, ungated) while awaiting approval. |
+| **Llama Guard 3-1B Baseline** | `meta-llama/Llama-Guard-3-1B` & `meta-llama/Llama-Guard-3-1B-INT4` | **GATED** (Meta Llama 3.2 Community License review) | Submit request immediately on Day 1 morning (typically approved in 15–120 mins). *Fallback if Meta queue delays >24h:* `Qwen/Qwen3Guard-Gen-0.6B` or `ibm-granite/granite-guardian-3.1-2b` (`Apache-2.0`, ungated) while awaiting approval. |
 | **Ungated Core Repos** | `nvidia/Aegis-AI-Content-Safety-Dataset-2.0`, `HughieHu/FinTrust`, `Paul/XSTest`, `microsoft/deberta-v3-small`, `answerdotai/ModernBERT-base`, `Qwen/Qwen2.5-1.5B-Instruct`, `BAAI/bge-small-en-v1.5` | **UNGATED** (`MIT` / `Apache-2.0` / `CC-BY-4.0`) | Zero approval wait—verify `datasets.load_dataset` / `AutoTokenizer` pull cleanly with `HF_TOKEN`. |
 | **Required API Keys** | `HF_TOKEN` (Write scope for Hub publish), `WANDB_API_KEY`, `UPSTREAM_LLM_API_KEY` (Groq/OpenAI/Gemini for synthetic gen + live Space upstream) | Environment & Colab Secrets | Store in local `.env` (gitignored!) + Colab Secrets (`userdata`) + HF Space Secrets. |
 
