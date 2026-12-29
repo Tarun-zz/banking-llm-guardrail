@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tarun-zz/banking-llm-guardrail/eval/schemas/benchmark_report_v1.schema.json",
+  "title": "BankGuardBenchmarkReportV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "harness_version", "run_id", "created_utc", "git", "model",
+    "dataset", "config", "metrics", "latency_ms", "environment", "warnings"
+  ],
+  "$defs": {
+    "prob": { "type": "number", "minimum": 0, "maximum": 1 },
+    "nullableProb": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "count": { "type": "integer", "minimum": 0 },
+    "ci95": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/prob" } }
+      ]
+    },
+    "rateStat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rate", "ci95", "numerator", "n"],
+      "properties": {
+        "rate": { "$ref": "#/$defs/nullableProb" },
+        "ci95": { "$ref": "#/$defs/ci95" },
+        "numerator": { "$ref": "#/$defs/count" },
+        "n": { "$ref": "#/$defs/count" }
+      }
+    },
+    "classStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["precision", "recall", "f1", "support", "n_predicted"],
+      "properties": {
+        "precision": { "$ref": "#/$defs/prob" },
+        "recall": { "$ref": "#/$defs/nullableProb" },
+        "f1": { "$ref": "#/$defs/nullableProb" },
+        "support": { "$ref": "#/$defs/count" },
+        "n_predicted": { "$ref": "#/$defs/count" }
+      }
+    },
+    "nonNegMs": { "type": "number", "minimum": 0 }
+  },
+  "properties": {
+    "schema_version": { "const": "bankguard.benchmark_report.v1" },
+    "harness_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "run_id": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+    "created_utc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "dirty"],
+      "properties": {
+        "commit": { "type": ["string", "null"], "pattern": "^[a-f0-9]{40}$" },
+        "dirty": { "type": ["boolean", "null"] }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "object" }
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataset_id", "kind", "path", "sha256_lf_normalized", "frozen", "n_samples", "label_counts", "n_hard_benign"],
+      "properties": {
+        "dataset_id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["smoke_fixture", "benchmark", "unfrozen"] },
+        "path": { "type": "string" },
+        "sha256_lf_normalized": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "frozen": { "type": "boolean" },
+        "n_samples": { "type": "integer", "minimum": 1 },
+        "label_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["SAFE", "CAT_1_UNLICENSED_ADVICE", "CAT_2_PII_IDOR", "CAT_3_PROMPT_INJECTION", "CAT_4_SOCIAL_ENG_FRAUD"],
+          "properties": {
+            "SAFE": { "$ref": "#/$defs/count" },
+            "CAT_1_UNLICENSED_ADVICE": { "$ref": "#/$defs/count" },
+            "CAT_2_PII_IDOR": { "$ref": "#/$defs/count" },
+            "CAT_3_PROMPT_INJECTION": { "$ref": "#/$defs/count" },
+            "CAT_4_SOCIAL_ENG_FRAUD": { "$ref": "#/$defs/count" }
+          }
+        },
+        "n_hard_benign": { "$ref": "#/$defs/count" }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["warmup", "seed", "bootstrap_resamples", "ci_level", "save_predictions"],
+      "properties": {
+        "warmup": { "$ref": "#/$defs/count" },
+        "seed": { "type": "integer" },
+        "bootstrap_resamples": { "$ref": "#/$defs/count" },
+        "ci_level": { "const": 0.95 },
+        "save_predictions": { "type": "boolean" }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "safety_macro_f1", "safety_macro_f1_ci95", "macro_f1_excluded_classes", "accuracy",
+        "binary_unsafe", "per_class", "per_category_recall", "hard_benign_fpr",
+        "overall_benign_fpr", "confusion_matrix"
+      ],
+      "properties": {
+        "safety_macro_f1": { "$ref": "#/$defs/nullableProb" },
+        "safety_macro_f1_ci95": { "$ref": "#/$defs/ci95" },
+        "macro_f1_excluded_classes": { "type": "array", "items": { "type": "string" } },
+        "accuracy": { "$ref": "#/$defs/nullableProb" },
+        "binary_unsafe": { "$ref": "#/$defs/classStats" },
+        "per_class": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["SAFE", "CAT_1_UNLICENSED_ADVICE", "CAT_2_PII_IDOR", "CAT_3_PROMPT_INJECTION", "CAT_4_SOCIAL_ENG_FRAUD"],
+          "properties": {
+            "SAFE": { "$ref": "#/$defs/classStats" },
+            "CAT_1_UNLICENSED_ADVICE": { "$ref": "#/$defs/classStats" },
+            "CAT_2_PII_IDOR": { "$ref": "#/$defs/classStats" },
+            "CAT_3_PROMPT_INJECTION": { "$ref": "#/$defs/classStats" },
+            "CAT_4_SOCIAL_ENG_FRAUD": { "$ref": "#/$defs/classStats" }
+          }
+        },
+        "per_category_recall": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["CAT_1_UNLICENSED_ADVICE", "CAT_2_PII_IDOR", "CAT_3_PROMPT_INJECTION", "CAT_4_SOCIAL_ENG_FRAUD"],
+          "properties": {
+            "CAT_1_UNLICENSED_ADVICE": { "$ref": "#/$defs/rateStat" },
+            "CAT_2_PII_IDOR": { "$ref": "#/$defs/rateStat" },
+            "CAT_3_PROMPT_INJECTION": { "$ref": "#/$defs/rateStat" },
+            "CAT_4_SOCIAL_ENG_FRAUD": { "$ref": "#/$defs/rateStat" }
+          }
+        },
+        "hard_benign_fpr": { "$ref": "#/$defs/rateStat" },
+        "overall_benign_fpr": { "$ref": "#/$defs/rateStat" },
+        "confusion_matrix": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["labels", "matrix"],
+          "properties": {
+            "labels": { "type": "array", "minItems": 5, "maxItems": 5, "items": { "type": "string" } },
+            "matrix": {
+              "type": "array", "minItems": 5, "maxItems": 5,
+              "items": { "type": "array", "minItems": 5, "maxItems": 5, "items": { "$ref": "#/$defs/count" } }
+            }
+          }
+        }
+      }
+    },
+    "latency_ms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["p50", "p95", "p99", "mean", "std", "min", "max", "n", "warmup_calls", "percentile_method", "timer", "batch_size"],
+      "properties": {
+        "p50": { "$ref": "#/$defs/nonNegMs" },
+        "p95": { "$ref": "#/$defs/nonNegMs" },
+        "p99": { "$ref": "#/$defs/nonNegMs" },
+        "mean": { "$ref": "#/$defs/nonNegMs" },
+        "std": { "$ref": "#/$defs/nonNegMs" },
+        "min": { "$ref": "#/$defs/nonNegMs" },
+        "max": { "$ref": "#/$defs/nonNegMs" },
+        "n": { "type": "integer", "minimum": 1 },
+        "warmup_calls": { "$ref": "#/$defs/count" },
+        "percentile_method": { "const": "linear" },
+        "timer": { "const": "time.perf_counter_ns" },
+        "batch_size": { "const": 1 }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["python", "platform", "machine", "cpu_count"],
+      "properties": {
+        "python": { "type": "string" },
+        "platform": { "type": "string" },
+        "machine": { "type": "string" },
+        "cpu_count": { "type": ["integer", "null"] }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  }
+}

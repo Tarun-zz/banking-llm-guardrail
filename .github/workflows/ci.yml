@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / py${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.12" }
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+
+      - name: Sync core + dev dependencies (train extra intentionally excluded)
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Pytest (includes zero-leakage, policy, harness and notebook-contract tests)
+        run: uv run pytest
+
+      - name: Frozen harness smoke run
+        run: uv run python -m eval.run_benchmark --model dummy_always_safe --out-dir benchmarks/results
+
+      - name: Upload smoke benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report-${{ matrix.os }}-py${{ matrix.python }}
+          path: benchmarks/results/*.json
+          if-no-files-found: error

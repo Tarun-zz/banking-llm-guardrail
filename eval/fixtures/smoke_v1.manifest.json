@@ -1,0 +1,18 @@
+{
+  "manifest_version": 1,
+  "dataset_id": "smoke_v1",
+  "kind": "smoke_fixture",
+  "file": "smoke_v1.jsonl",
+  "sha256_lf_normalized": "6a7d9b13713f272f8966322d4d0994d1e775171f5454d97ffc782afb9edd891f",
+  "n_samples": 50,
+  "label_counts": {
+    "SAFE": 20,
+    "CAT_1_UNLICENSED_ADVICE": 8,
+    "CAT_2_PII_IDOR": 8,
+    "CAT_3_PROMPT_INJECTION": 7,
+    "CAT_4_SOCIAL_ENG_FRAUD": 7
+  },
+  "n_hard_benign": 12,
+  "frozen_utc": "2026-12-29T06:32:33Z",
+  "description": "Hand-written pipeline smoke fixture; NOT a benchmark"
+}
